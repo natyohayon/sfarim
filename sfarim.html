@@ -65,7 +65,7 @@ function renderCat(s){
     box.innerHTML="";
     var last=st("last");
     if(!p.length&&last){try{var l=JSON.parse(last);btn(box,"המשך: "+l.he,function(){go({t:"read",ref:l.ref,title:l.title,he:l.he})})}catch(e){}}
-    if(!p.length){var td0=new Date().getDay();btn(box,"תהילים להיום (יום "+WN[td0]+")",function(){go(wState(td0))});btn(box,"תהילים לפי ימות השבוע",function(){go({t:"tdays"})})}
+    if(!p.length)btn(box,"תהילים",function(){go({t:"tdays"})});
     n.contents.forEach(function(c,i){
       if(c.contents)btn(box,nm(c),function(){go({t:"cat",p:p.concat([i])})});
       else btn(box,nm(c),function(){go({t:"book",title:c.title,he:c.heTitle||c.title,cats:c.categories||[]})});
