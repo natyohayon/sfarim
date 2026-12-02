@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ספרים</title>
+<meta name="mrbd-web-app-capable" content="yes">
+<link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;--bg:#1e1e1e;--fg:#dadada;--dim:#9a9a9a;--ac:#8fc4e8}
+*{box-sizing:inherit}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:"Frank Ruhl Libre","SBL Hebrew","David","Times New Roman",serif}
+#app{height:100%;padding:10px 14px}
+.scr{display:none;height:100%;flex-direction:column;min-height:0}
+.scr.on{display:flex}
+h1{font-size:30px;margin:0 0 10px;color:var(--ac);text-align:center;font-weight:500}
+.list{flex:1;overflow-y:auto;min-height:0}
+.list::-webkit-scrollbar,#r::-webkit-scrollbar{display:none}
+.btn{display:block;width:100%;background:none;color:var(--fg);border:3px solid var(--dim);border-radius:14px;font:inherit;font-size:34px;padding:10px;margin:0 0 10px;text-align:center}
+.btn:focus{outline:none;background:var(--ac);border-color:var(--ac);color:#111;font-weight:500}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.grid .btn{font-size:30px;padding:8px 0;margin:0}
+.bar{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.bar .btn{width:auto;font-size:24px;padding:4px 14px;margin:0}
+.bar span{flex:1;font-size:24px;color:var(--ac);text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#r{flex:1;overflow-y:auto;scroll-behavior:smooth;padding-bottom:40px;min-height:0}
+#r h2{font-size:30px;color:var(--ac);margin:14px 0 8px;font-weight:500;text-align:center}
+#r p{font-size:var(--fs,38px);line-height:1.75;margin:0 0 14px}
+.msg{font-size:30px;text-align:center;color:var(--dim);margin:30px 0}
+.src{font-size:16px;color:var(--dim);text-align:center;margin-top:6px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="scr on" id="lst"><div class="bar"><button class="btn" id="b1">חזרה</button><span id="t1"></span></div><div class="list" id="box"></div><div class="src">הטקסטים: ספריא (sefaria.org)</div></div>
+  <div class="scr" id="read"><div class="bar"><button class="btn" id="b2">חזרה</button><button class="btn" id="fm">א−</button><button class="btn" id="fp">א+</button><span id="t2"></span></div><div id="r" tabindex="0"></div></div>
+</div>
+<script>
+var API="https://www.sefaria.org/api/";
+var $=function(i){return document.getElementById(i)},fs=38,scr="lst",TOC=null,cur=null;
+function st(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+function J(u){return fetch(u).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
+var CANT=/[֑-֯‍]/g;
+function clean(s){return String(s).replace(/<[^>]*>/g,"").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&[a-z]+;/g," ").replace(CANT,"").replace(/׀/g,"").replace(/[ \t]+/g," ").trim()}
+function flat(x,o){if(x==null)return o;if(typeof x==="string"){var c=clean(x);if(c)o.push(c)}else if(Array.isArray(x))x.forEach(function(y){flat(y,o)});return o}
+function show(n){scr=n;$("lst").className="scr"+(n==="lst"?" on":"");$("read").className="scr"+(n==="read"?" on":"")}
+function msg(box,txt,retry){box.innerHTML="";var d=document.createElement("div");d.className="msg";d.textContent=txt;box.appendChild(d);if(retry)btn(box,"נסה שוב",retry)}
+function btn(box,txt,fn){var b=document.createElement("button");b.className="btn";b.textContent=txt;b.onclick=fn;box.appendChild(b);return b}
+function go(s){history.pushState(s,"");render(s)}
+function focusFirst(){var f=$("box").querySelector("button.btn");if(f)f.focus()}
+
+function getTOC(){return TOC?Promise.resolve(TOC):J(API+"index").then(function(d){TOC=d;return d})}
+function nodeAt(path){var n={contents:TOC};path.forEach(function(i){n=n.contents[i]});return n}
+function nm(n){return n.heCategory||n.heTitle||n.category||n.title}
+
+function renderCat(s){
+  show("lst");var box=$("box");box.className="list";
+  getTOC().then(function(){
+    var p=s.p||[],n=nodeAt(p);
+    $("t1").textContent=p.length?nm(n):"ספרים";
+    box.innerHTML="";
+    var last=st("last");
+    if(!p.length&&last){try{var l=JSON.parse(last);btn(box,"המשך: "+l.he,function(){go({t:"read",ref:l.ref,title:l.title,he:l.he})})}catch(e){}}
+    n.contents.forEach(function(c,i){
+      if(c.contents)btn(box,nm(c),function(){go({t:"cat",p:p.concat([i])})});
+      else btn(box,nm(c),function(){go({t:"book",title:c.title,he:c.heTitle||c.title,cats:c.categories||[]})});
+    });
+    focusFirst();
+  }).catch(function(){msg(box,"לא הצלחתי לטעון את רשימת הספרים. בדוק שהטלפון מחובר לאינטרנט.",function(){TOC=null;renderCat(s)})});
+}
+
+function renderBook(s){
+  show("lst");var box=$("box");box.className="list";$("t1").textContent=s.he;
+  msg(box,"טוען...");
+  var talmud=(s.cats||[]).join(" ").indexOf("Talmud")>=0;
+  var lastRef=st("lastbook:"+s.title);
+  J(API+"shape/"+encodeURIComponent(s.title)).then(function(d){
+    var o=Array.isArray(d)?d[0]:d,ch=o&&o.chapters;
+    if(!talmud&&Array.isArray(ch)&&ch.length>1&&ch.every(function(x){return typeof x==="number"}))return ch.length;
+    return 0;
+  }).catch(function(){return 0}).then(function(n){
+    box.innerHTML="";
+    if(lastRef)btn(box,"המשך מאיפה שעצרתי",function(){go({t:"read",ref:lastRef,title:s.title,he:s.he})});
+    btn(box,n?"פרק 1":"התחלה",function(){go({t:"read",ref:n?s.title+" 1":s.title,title:s.title,he:s.he})});
+    if(n>1){
+      var g=document.createElement("div");g.className="grid";g.id="grid";
+      for(var i=1;i<=n;i++)(function(i){btn(g,String(i),function(){go({t:"read",ref:s.title+" "+i,title:s.title,he:s.he})})})(i);
+      box.appendChild(g);
+    }
+    focusFirst();
+  });
+}
+
+function renderRead(s){
+  show("read");var r=$("r");r.innerHTML="";$("t2").textContent=s.he||s.title;
+  msg(r,"טוען...");
+  function load(ver){
+    return J(API+"v3/texts/"+encodeURIComponent(s.ref)+"?version="+ver+"&return_format=text_only");
+  }
+  load("hebrew").then(function(d){
+    var ok=(d.versions||[]).some(function(v){return flat(v.text,[]).length});
+    return ok?d:load("primary");
+  }).then(function(d){
+    var seg=[];(d.versions||[]).some(function(v){seg=flat(v.text,[]);return seg.length});
+    r.innerHTML="";
+    var ref=d.ref||s.ref;
+    $("t2").textContent=d.heRef||s.he||ref;
+    st("last",JSON.stringify({ref:ref,title:s.title,he:d.heRef||s.he,}));
+    st("lastbook:"+s.title,ref);
+    var pv=null,nx=null;
+    if(d.prev){pv=btn(r,"הקודם",function(){go({t:"read",ref:d.prev,title:s.title,he:s.he})});pv.id="pv"}
+    var h=document.createElement("h2");h.textContent=d.heRef||ref;r.appendChild(h);
+    if(!seg.length)msg(r,"אין טקסט בעברית בקטע הזה.");
+    seg.forEach(function(x){var p=document.createElement("p");p.textContent=x;r.appendChild(p)});
+    if(d.next){nx=btn(r,"הבא",function(){go({t:"read",ref:d.next,title:s.title,he:s.he})});nx.id="nx"}
+    r.style.scrollBehavior="auto";r.scrollTop=pv?pv.offsetHeight+10:0;
+    setTimeout(function(){r.style.scrollBehavior="smooth"},60);r.focus();
+  }).catch(function(){msg(r,"לא הצלחתי לטעון. בדוק שהטלפון מחובר לאינטרנט.",function(){renderRead(s)});var b=r.querySelector("button");if(b)b.focus()});
+}
+
+function render(s){
+  s=s||{t:"cat",p:[]};
+  if(s.t==="cat")renderCat(s);else if(s.t==="book")renderBook(s);else renderRead(s);
+}
+function setFs(d){fs=Math.max(26,Math.min(64,fs+d));document.documentElement.style.setProperty("--fs",fs+"px");st("fs",String(fs))}
+var f0=parseInt(st("fs"),10);if(f0)fs=f0;document.documentElement.style.setProperty("--fs",fs+"px");
+$("fm").onclick=function(){setFs(-4)};$("fp").onclick=function(){setFs(4)};
+function back(){history.back()}
+$("b1").onclick=back;$("b2").onclick=back;
+window.addEventListener("popstate",function(e){render(e.state)});
+
+function fc(el){if(!el)return;el.focus();if(el.scrollIntoView)el.scrollIntoView({block:"center"})}
+document.addEventListener("keydown",function(e){
+  var k=e.key,a=document.activeElement,r=$("r");
+  if(k==="Escape"||k==="Backspace"){var s0=history.state;if(s0&&!(s0.t==="cat"&&!(s0.p||[]).length)){back();e.preventDefault()}return}
+  if(scr==="read"){
+    var bar=Array.prototype.slice.call($("read").querySelectorAll(".bar button")),bi=bar.indexOf(a),pv=$("pv"),nx=$("nx");
+    var atEnd=r.scrollTop+r.clientHeight>=r.scrollHeight-6;
+    if(bi>=0){
+      if(k==="ArrowDown"){(pv||r).focus();e.preventDefault()}
+      else if(k==="ArrowLeft"||k==="ArrowRight"){var d=(k==="ArrowLeft")?1:-1;bar[(bi+d+bar.length)%bar.length].focus();e.preventDefault()}
+    }else if(a===pv){
+      if(k==="ArrowDown"){r.focus();e.preventDefault()}
+      else if(k==="ArrowUp"){bar[0].focus();e.preventDefault()}
+    }else if(a===nx){
+      if(k==="ArrowUp"){r.focus();e.preventDefault()}
+    }else if(k==="ArrowDown"){if(atEnd&&nx)nx.focus();else r.scrollTop+=240;e.preventDefault()}
+    else if(k==="ArrowUp"){if(r.scrollTop<=5)(pv||bar[0]).focus();else r.scrollTop-=240;e.preventDefault()}
+  }else{
+    var g=$("grid"),inGrid=g&&g.contains(a);
+    var lst=Array.prototype.slice.call($("box").querySelectorAll("button.btn")),back1=$("b1"),i=lst.indexOf(a);
+    if(k!=="ArrowDown"&&k!=="ArrowUp"&&k!=="ArrowLeft"&&k!=="ArrowRight")return;
+    e.preventDefault();
+    if(a===back1){if(k==="ArrowDown")fc(lst[0]);return}
+    if(i<0){fc(lst[0]);return}
+    if(inGrid){
+      var gl=Array.prototype.slice.call(g.children),gi=gl.indexOf(a),step=0;
+      if(k==="ArrowLeft")step=1;else if(k==="ArrowRight")step=-1;else if(k==="ArrowDown")step=5;else step=-5;
+      var ni=gi+step;
+      if(ni<0){var prev=lst[lst.indexOf(g.firstElementChild)-1];fc(prev||back1);return}
+      if(ni>=gl.length)ni=gl.length-1;
+      fc(gl[ni]);return;
+    }
+    if(k==="ArrowDown"||k==="ArrowRight"&&false)fc(lst[Math.min(i+1,lst.length-1)]);
+    else if(k==="ArrowUp"){if(i<=0)back1.focus();else fc(lst[i-1])}
+  }
+});
+try{history.replaceState({t:"cat",p:[]},"")}catch(e){}
+render({t:"cat",p:[]});
+</script>
+</body>
+</html>
